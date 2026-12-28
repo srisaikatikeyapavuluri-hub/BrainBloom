@@ -1,0 +1,79 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* BrainBloom Royal Blue + Purple Brand Palette */
+  --color-royal: #183B73;
+  --color-royal-mid: #3159C9;
+  --color-purple-accent: #7955C7;
+  --color-soft-purple: #E9E9FF;
+  --color-canvas: #F3F5FF;
+  --color-ink: #1E293B;
+  --color-border-soft: #DCE1F7;
+
+  /* Harmonize Tailwind blue scale with #183B73 & #3159C9 */
+  --color-blue-50: #F3F5FF;
+  --color-blue-100: #E4E9FF;
+  --color-blue-200: #C8D3FA;
+  --color-blue-300: #9EB1F2;
+  --color-blue-400: #6B86E5;
+  --color-blue-500: #4A6CD8;
+  --color-blue-600: #3960CF;
+  --color-blue-700: #3159C9;
+  --color-blue-800: #183B73;
+  --color-blue-900: #132F5C;
+  --color-blue-950: #0E2244;
+
+  /* Harmonize Tailwind purple & indigo scales with #7955C7 & #E9E9FF */
+  --color-indigo-50: #E9E9FF;
+  --color-indigo-100: #DDDDFD;
+  --color-indigo-200: #C5C2F7;
+  --color-indigo-300: #A79EEB;
+  --color-indigo-500: #8766CF;
+  --color-indigo-600: #7955C7;
+  --color-indigo-700: #5E3FA6;
+  --color-indigo-800: #4A3087;
+
+  --color-purple-50: #E9E9FF;
+  --color-purple-100: #DDDDFD;
+  --color-purple-200: #C5C2F7;
+  --color-purple-300: #A79EEB;
+  --color-purple-500: #8766CF;
+  --color-purple-600: #7955C7;
+  --color-purple-700: #5E3FA6;
+  --color-purple-800: #4A3087;
+  --color-purple-900: #382268;
+
+  /* Subtle Royal-tinted shadow token */
+  --shadow-card: 0 2px 12px -2px rgba(24, 59, 115, 0.06), 0 1px 3px rgba(121, 85, 199, 0.04);
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+    background-color: #F3F5FF;
+    color: #1E293B;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+    color: #183B73;
+  }
+
+  button, a, input, select, textarea {
+    outline-color: #7955C7;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.shadow-card {
+  box-shadow: var(--shadow-card);
+}

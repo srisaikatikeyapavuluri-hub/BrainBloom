@@ -1,0 +1,505 @@
+{
+  "entities": {
+    "StudentProfile": {
+      "title": "StudentProfile",
+      "description": "Private student account profile storing academic enrollment details for Classes 6–12.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the student owner."
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Student's full name."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 120,
+          "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$",
+          "description": "Student's email address (PII, owner-only access)."
+        },
+        "institutionName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120,
+          "description": "Name of the student's School or Intermediate College."
+        },
+        "institutionType": {
+          "type": "string",
+          "enum": ["school", "intermediate"],
+          "description": "Whether the student attends School (Classes 6–10) or Intermediate College (First/Second Year)."
+        },
+        "board": {
+          "type": "string",
+          "enum": ["CBSE", "ICSE", "State Board"],
+          "description": "Education board selected by the student."
+        },
+        "schoolClass": {
+          "type": "string",
+          "enum": ["Class 6", "Class 7", "Class 8", "Class 9", "Class 10"],
+          "description": "Class level when institutionType is school."
+        },
+        "intermediateYear": {
+          "type": "string",
+          "enum": ["First Year", "Second Year"],
+          "description": "Academic year when institutionType is intermediate."
+        },
+        "intermediateGroup": {
+          "type": "string",
+          "enum": ["MPC", "BiPC"],
+          "description": "Selected academic stream/group for Intermediate College."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the student profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the student profile was last updated."
+        }
+      },
+      "required": [
+        "uid",
+        "fullName",
+        "email",
+        "institutionName",
+        "institutionType",
+        "board",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SubjectProgress": {
+      "title": "SubjectProgress",
+      "description": "Per-subject study progress tracking record owned by a student.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the student owner."
+        },
+        "subjectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Canonical subject identifier from the academic catalog."
+        },
+        "subjectName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Display name of the subject."
+        },
+        "completedChapters": {
+          "type": "number",
+          "description": "Number of chapters marked completed by the student."
+        },
+        "totalChapters": {
+          "type": "number",
+          "description": "Total number of chapters in the subject plan."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["not_started", "in_progress", "completed"],
+          "description": "Current learning status for this subject."
+        },
+        "studyGoal": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Optional short personal study note or target for the subject."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last progress update."
+        }
+      },
+      "required": [
+        "ownerId",
+        "subjectId",
+        "subjectName",
+        "completedChapters",
+        "totalChapters",
+        "status",
+        "updatedAt"
+      ]
+    },
+    "StudentBookmark": {
+      "title": "StudentBookmark",
+      "description": "Bookmarked study material reference saved by a student.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the student owner."
+        },
+        "materialId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Canonical study material identifier."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 160,
+          "description": "Title of the bookmarked study material."
+        },
+        "subjectName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Subject name of the bookmarked material."
+        },
+        "classLevel": {
+          "type": "string",
+          "enum": ["Class 6", "Class 7", "Class 8", "Class 9", "Class 10", "Class 11", "Class 12"],
+          "description": "Class level for the bookmarked material."
+        },
+        "materialType": {
+          "type": "string",
+          "enum": ["textbook", "notes", "pdf", "qa"],
+          "description": "Type of study material."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the bookmark was saved."
+        }
+      },
+      "required": [
+        "ownerId",
+        "materialId",
+        "title",
+        "subjectName",
+        "classLevel",
+        "materialType",
+        "createdAt"
+      ]
+    },
+    "StudentVideoState": {
+      "title": "StudentVideoState",
+      "description": "Tracks Watch Later and Completed flags for an educational video lesson owned by a student.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the student owner."
+        },
+        "videoId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Canonical video lesson identifier."
+        },
+        "watchLater": {
+          "type": "boolean",
+          "description": "Whether the student saved this video to Watch Later."
+        },
+        "completed": {
+          "type": "boolean",
+          "description": "Whether the student marked this video lesson as completed."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the video state was last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "videoId",
+        "watchLater",
+        "completed",
+        "updatedAt"
+      ]
+    },
+    "TestAttempt": {
+      "title": "TestAttempt",
+      "description": "Completed practice, timed, or revision test attempt and score owned by a student.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the student owner."
+        },
+        "attemptId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique identifier for the attempt."
+        },
+        "testId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Canonical practice test identifier."
+        },
+        "testTitle": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 160,
+          "description": "Display title of the test."
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["chapter", "subject_timed", "revision"],
+          "description": "Type of practice test."
+        },
+        "classLevel": {
+          "type": "string",
+          "enum": ["Class 6", "Class 7", "Class 8", "Class 9", "Class 10", "Class 11", "Class 12"],
+          "description": "Class level for the test."
+        },
+        "board": {
+          "type": "string",
+          "enum": ["CBSE", "ICSE", "State Board"],
+          "description": "Education board."
+        },
+        "subjectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "Subject identifier."
+        },
+        "subjectName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Subject display name."
+        },
+        "chapterTitle": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120,
+          "description": "Chapter or scope title."
+        },
+        "score": {
+          "type": "number",
+          "description": "Number of correctly answered questions."
+        },
+        "totalQuestions": {
+          "type": "number",
+          "description": "Total number of questions in the test."
+        },
+        "percentage": {
+          "type": "number",
+          "description": "Calculated score percentage (0-100)."
+        },
+        "timeTakenSeconds": {
+          "type": "number",
+          "description": "Elapsed time taken in seconds."
+        },
+        "timedMode": {
+          "type": "boolean",
+          "description": "Whether the test was taken with a countdown timer."
+        },
+        "completedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the attempt was submitted."
+        }
+      },
+      "required": [
+        "ownerId",
+        "attemptId",
+        "testId",
+        "testTitle",
+        "kind",
+        "classLevel",
+        "board",
+        "subjectId",
+        "subjectName",
+        "chapterTitle",
+        "score",
+        "totalQuestions",
+        "percentage",
+        "timeTakenSeconds",
+        "timedMode",
+        "completedAt"
+      ]
+    },
+    "ProblemBookmark": {
+      "title": "ProblemBookmark",
+      "description": "Bookmarked topic-wise solved problem saved by a student.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the student owner."
+        },
+        "problemId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Canonical solved problem identifier."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 160,
+          "description": "Title of the bookmarked solved problem."
+        },
+        "subjectName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Subject name for the bookmarked problem."
+        },
+        "classLevel": {
+          "type": "string",
+          "enum": ["Class 6", "Class 7", "Class 8", "Class 9", "Class 10", "Class 11", "Class 12"],
+          "description": "Class level for the bookmarked problem."
+        },
+        "difficulty": {
+          "type": "string",
+          "enum": ["Easy", "Medium", "Difficult"],
+          "description": "Difficulty category of the problem."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the problem bookmark was created."
+        }
+      },
+      "required": [
+        "ownerId",
+        "problemId",
+        "title",
+        "subjectName",
+        "classLevel",
+        "difficulty",
+        "createdAt"
+      ]
+    },
+    "TopicProgress": {
+      "title": "TopicProgress",
+      "description": "Topic-level completion and last-studied timestamp owned by a student for progress charts and revision reminders.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the student owner."
+        },
+        "topicId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Canonical topic identifier."
+        },
+        "subjectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "Subject identifier."
+        },
+        "chapterId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 96,
+          "description": "Chapter identifier."
+        },
+        "classLevel": {
+          "type": "string",
+          "enum": ["Class 6", "Class 7", "Class 8", "Class 9", "Class 10", "Class 11", "Class 12"],
+          "description": "Class level for the topic."
+        },
+        "completed": {
+          "type": "boolean",
+          "description": "Whether the student marked the topic as completed."
+        },
+        "completedAt": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "ISO timestamp when the topic was completed (empty string if pending)."
+        },
+        "lastStudiedAt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "ISO timestamp when the topic was last studied or revised."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest sync."
+        }
+      },
+      "required": [
+        "ownerId",
+        "topicId",
+        "subjectId",
+        "chapterId",
+        "classLevel",
+        "completed",
+        "completedAt",
+        "lastStudiedAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/students/{studentId}": {
+      "schema": { "$ref": "StudentProfile" },
+      "description": "Owner-only student account and academic enrollment profile (contains PII: email)."
+    },
+    "/students/{studentId}/subjectProgress/{subjectId}": {
+      "schema": { "$ref": "SubjectProgress" },
+      "description": "Owner-only study progress and notes for each subject in the student's academic program."
+    },
+    "/students/{studentId}/bookmarks/{materialId}": {
+      "schema": { "$ref": "StudentBookmark" },
+      "description": "Owner-only bookmarked digital study materials saved by the student."
+    },
+    "/students/{studentId}/videoState/{videoId}": {
+      "schema": { "$ref": "StudentVideoState" },
+      "description": "Owner-only Watch Later and Completed status for video lessons."
+    },
+    "/students/{studentId}/testAttempts/{attemptId}": {
+      "schema": { "$ref": "TestAttempt" },
+      "description": "Owner-only completed practice, timed, and revision test attempts and scores."
+    },
+    "/students/{studentId}/problemBookmarks/{problemId}": {
+      "schema": { "$ref": "ProblemBookmark" },
+      "description": "Owner-only bookmarked topic-wise solved problems saved by the student."
+    },
+    "/students/{studentId}/topicProgress/{topicId}": {
+      "schema": { "$ref": "TopicProgress" },
+      "description": "Owner-only completed topic tracking and revision reminder timestamps."
+    }
+  }
+}

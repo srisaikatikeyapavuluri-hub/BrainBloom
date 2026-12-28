@@ -1,0 +1,8 @@
+{
+  "name": "Remix BrightClass Student Portal",
+  "description": "A modern, responsive student sign-in, registration, and personalized study dashboard for Classes 6–12 across CBSE, ICSE, State Board, MPC, and BiPC programs.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

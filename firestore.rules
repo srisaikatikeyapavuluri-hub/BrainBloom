@@ -1,0 +1,520 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidEmailFormat(email) {
+      return email is string
+        && email.size() >= 5
+        && email.size() <= 120
+        && email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$');
+    }
+
+    function isValidStudentProfile(data) {
+      let hasAllowedKeys = data.keys().hasAll([
+        'uid',
+        'fullName',
+        'email',
+        'institutionName',
+        'institutionType',
+        'board',
+        'createdAt',
+        'updatedAt'
+      ]) && data.keys().hasOnly([
+        'uid',
+        'fullName',
+        'email',
+        'institutionName',
+        'institutionType',
+        'board',
+        'schoolClass',
+        'intermediateYear',
+        'intermediateGroup',
+        'createdAt',
+        'updatedAt'
+      ]);
+
+      let baseValid = hasAllowedKeys
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.fullName is string
+        && data.fullName.size() >= 2
+        && data.fullName.size() <= 80
+        && isValidEmailFormat(data.email)
+        && data.institutionName is string
+        && data.institutionName.size() >= 2
+        && data.institutionName.size() <= 120
+        && data.board in ['CBSE', 'ICSE', 'State Board']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+
+      let schoolValid = data.institutionType == 'school'
+        && data.keys().hasAll(['schoolClass'])
+        && !data.keys().hasAny(['intermediateYear', 'intermediateGroup'])
+        && data.schoolClass in ['Class 6', 'Class 7', 'Class 8', 'Class 9', 'Class 10'];
+
+      let intermediateValid = data.institutionType == 'intermediate'
+        && data.keys().hasAll(['intermediateYear', 'intermediateGroup'])
+        && !data.keys().hasAny(['schoolClass'])
+        && data.intermediateYear in ['First Year', 'Second Year']
+        && data.intermediateGroup in ['MPC', 'BiPC'];
+
+      return baseValid && (schoolValid || intermediateValid);
+    }
+
+    function isValidSubjectProgress(data, subjectId) {
+      let hasAllowedKeys = data.keys().hasAll([
+        'ownerId',
+        'subjectId',
+        'subjectName',
+        'completedChapters',
+        'totalChapters',
+        'status',
+        'updatedAt'
+      ]) && data.keys().hasOnly([
+        'ownerId',
+        'subjectId',
+        'subjectName',
+        'completedChapters',
+        'totalChapters',
+        'status',
+        'studyGoal',
+        'updatedAt'
+      ]);
+
+      let goalValid = !data.keys().hasAny(['studyGoal'])
+        || (data.studyGoal is string && data.studyGoal.size() <= 200);
+
+      let chaptersValid = data.totalChapters is number
+        && data.totalChapters >= 1
+        && data.totalChapters <= 50
+        && data.completedChapters is number
+        && data.completedChapters >= 0
+        && data.completedChapters <= data.totalChapters;
+
+      let statusConsistent =
+        (data.completedChapters == 0 && data.status == 'not_started')
+        || (data.completedChapters == data.totalChapters && data.status == 'completed')
+        || (data.completedChapters > 0 && data.completedChapters < data.totalChapters && data.status == 'in_progress');
+
+      return hasAllowedKeys
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.subjectId)
+        && data.subjectId == subjectId
+        && data.subjectName is string
+        && data.subjectName.size() >= 2
+        && data.subjectName.size() <= 80
+        && chaptersValid
+        && data.status in ['not_started', 'in_progress', 'completed']
+        && statusConsistent
+        && goalValid
+        && data.updatedAt is timestamp;
+    }
+
+    match /students/{studentId} {
+      // Strictly owner-only read; list disabled to prevent PII exposure
+      allow get: if isOwner(studentId) && isValidId(studentId);
+      allow list: if false;
+
+      allow create: if isOwner(studentId)
+        && isValidId(studentId)
+        && isValidStudentProfile(incoming())
+        && request.auth.token.email is string
+        && incoming().email == request.auth.token.email.lower()
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isOwner(studentId)
+        && isValidId(studentId)
+        && isValidStudentProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'fullName',
+          'institutionName',
+          'institutionType',
+          'board',
+          'schoolClass',
+          'intermediateYear',
+          'intermediateGroup',
+          'updatedAt'
+        ]);
+
+      allow delete: if isOwner(studentId) && isValidId(studentId);
+
+      match /subjectProgress/{subjectId} {
+        // Owner-only access with explicit resource.data check on list
+        allow get: if isOwner(studentId) && isValidId(studentId) && isValidId(subjectId);
+        allow list: if isOwner(studentId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isOwner(studentId)
+          && isValidId(studentId)
+          && isValidId(subjectId)
+          && isValidSubjectProgress(incoming(), subjectId)
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/students/$(studentId));
+
+        allow update: if isOwner(studentId)
+          && isValidId(studentId)
+          && isValidId(subjectId)
+          && isValidSubjectProgress(incoming(), subjectId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().subjectId == existing().subjectId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'subjectName',
+            'completedChapters',
+            'totalChapters',
+            'status',
+            'studyGoal',
+            'updatedAt'
+          ]);
+
+        allow delete: if isOwner(studentId) && isValidId(studentId) && isValidId(subjectId);
+      }
+
+      match /bookmarks/{materialId} {
+        function isValidBookmark(data) {
+          let hasAllowedKeys = data.keys().hasAll([
+            'ownerId',
+            'materialId',
+            'title',
+            'subjectName',
+            'classLevel',
+            'materialType',
+            'createdAt'
+          ]) && data.keys().hasOnly([
+            'ownerId',
+            'materialId',
+            'title',
+            'subjectName',
+            'classLevel',
+            'materialType',
+            'createdAt'
+          ]);
+
+          return hasAllowedKeys
+            && isValidId(data.ownerId)
+            && data.ownerId == request.auth.uid
+            && isValidId(data.materialId)
+            && data.materialId == materialId
+            && data.title is string
+            && data.title.size() >= 2
+            && data.title.size() <= 160
+            && data.subjectName is string
+            && data.subjectName.size() >= 2
+            && data.subjectName.size() <= 80
+            && data.classLevel in ['Class 6', 'Class 7', 'Class 8', 'Class 9', 'Class 10', 'Class 11', 'Class 12']
+            && data.materialType in ['textbook', 'notes', 'pdf', 'qa']
+            && data.createdAt is timestamp;
+        }
+
+        allow get: if isOwner(studentId) && isValidId(studentId) && isValidId(materialId);
+        allow list: if isOwner(studentId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isOwner(studentId)
+          && isValidId(studentId)
+          && isValidId(materialId)
+          && isValidBookmark(incoming())
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/students/$(studentId));
+
+        allow update: if false;
+        allow delete: if isOwner(studentId) && isValidId(studentId) && isValidId(materialId);
+      }
+
+      match /videoState/{videoId} {
+        function isValidVideoState(data) {
+          let hasAllowedKeys = data.keys().hasAll([
+            'ownerId',
+            'videoId',
+            'watchLater',
+            'completed',
+            'updatedAt'
+          ]) && data.keys().hasOnly([
+            'ownerId',
+            'videoId',
+            'watchLater',
+            'completed',
+            'updatedAt'
+          ]);
+
+          return hasAllowedKeys
+            && isValidId(data.ownerId)
+            && data.ownerId == request.auth.uid
+            && isValidId(data.videoId)
+            && data.videoId == videoId
+            && data.watchLater is bool
+            && data.completed is bool
+            && data.updatedAt is timestamp;
+        }
+
+        allow get: if isOwner(studentId) && isValidId(studentId) && isValidId(videoId);
+        allow list: if isOwner(studentId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isOwner(studentId)
+          && isValidId(studentId)
+          && isValidId(videoId)
+          && isValidVideoState(incoming())
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/students/$(studentId));
+
+        allow update: if isOwner(studentId)
+          && isValidId(studentId)
+          && isValidId(videoId)
+          && isValidVideoState(incoming())
+          && incoming().ownerId == existing().ownerId
+          && incoming().videoId == existing().videoId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'watchLater',
+            'completed',
+            'updatedAt'
+          ]);
+
+        allow delete: if isOwner(studentId) && isValidId(studentId) && isValidId(videoId);
+      }
+
+      match /testAttempts/{attemptId} {
+        function isValidTestAttempt(data) {
+          let hasAllowedKeys = data.keys().hasAll([
+            'ownerId',
+            'attemptId',
+            'testId',
+            'testTitle',
+            'kind',
+            'classLevel',
+            'board',
+            'subjectId',
+            'subjectName',
+            'chapterTitle',
+            'score',
+            'totalQuestions',
+            'percentage',
+            'timeTakenSeconds',
+            'timedMode',
+            'completedAt'
+          ]) && data.keys().hasOnly([
+            'ownerId',
+            'attemptId',
+            'testId',
+            'testTitle',
+            'kind',
+            'classLevel',
+            'board',
+            'subjectId',
+            'subjectName',
+            'chapterTitle',
+            'score',
+            'totalQuestions',
+            'percentage',
+            'timeTakenSeconds',
+            'timedMode',
+            'completedAt'
+          ]);
+
+          let scoreValid = data.totalQuestions is number
+            && data.totalQuestions >= 1
+            && data.totalQuestions <= 100
+            && data.score is number
+            && data.score >= 0
+            && data.score <= data.totalQuestions
+            && data.percentage is number
+            && data.percentage >= 0
+            && data.percentage <= 100
+            && data.timeTakenSeconds is number
+            && data.timeTakenSeconds >= 0
+            && data.timeTakenSeconds <= 7200;
+
+          return hasAllowedKeys
+            && isValidId(data.ownerId)
+            && data.ownerId == request.auth.uid
+            && isValidId(data.attemptId)
+            && data.attemptId == attemptId
+            && data.testId is string
+            && data.testId.size() >= 1
+            && data.testId.size() <= 128
+            && data.testTitle is string
+            && data.testTitle.size() >= 2
+            && data.testTitle.size() <= 160
+            && data.kind in ['chapter', 'subject_timed', 'revision']
+            && data.classLevel in ['Class 6', 'Class 7', 'Class 8', 'Class 9', 'Class 10', 'Class 11', 'Class 12']
+            && data.board in ['CBSE', 'ICSE', 'State Board']
+            && data.subjectId is string
+            && data.subjectId.size() >= 1
+            && data.subjectId.size() <= 64
+            && data.subjectName is string
+            && data.subjectName.size() >= 2
+            && data.subjectName.size() <= 80
+            && data.chapterTitle is string
+            && data.chapterTitle.size() >= 2
+            && data.chapterTitle.size() <= 120
+            && data.timedMode is bool
+            && scoreValid
+            && data.completedAt is timestamp;
+        }
+
+        allow get: if isOwner(studentId) && isValidId(studentId) && isValidId(attemptId);
+        allow list: if isOwner(studentId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isOwner(studentId)
+          && isValidId(studentId)
+          && isValidId(attemptId)
+          && isValidTestAttempt(incoming())
+          && incoming().completedAt == request.time
+          && exists(/databases/$(database)/documents/students/$(studentId));
+
+        allow update: if false;
+        allow delete: if isOwner(studentId) && isValidId(studentId) && isValidId(attemptId);
+      }
+
+      match /problemBookmarks/{problemId} {
+        function isValidProblemBookmark(data) {
+          let hasAllowedKeys = data.keys().hasAll([
+            'ownerId',
+            'problemId',
+            'title',
+            'subjectName',
+            'classLevel',
+            'difficulty',
+            'createdAt'
+          ]) && data.keys().hasOnly([
+            'ownerId',
+            'problemId',
+            'title',
+            'subjectName',
+            'classLevel',
+            'difficulty',
+            'createdAt'
+          ]);
+
+          return hasAllowedKeys
+            && isValidId(data.ownerId)
+            && data.ownerId == request.auth.uid
+            && isValidId(data.problemId)
+            && data.problemId == problemId
+            && data.title is string
+            && data.title.size() >= 2
+            && data.title.size() <= 160
+            && data.subjectName is string
+            && data.subjectName.size() >= 2
+            && data.subjectName.size() <= 80
+            && data.classLevel in ['Class 6', 'Class 7', 'Class 8', 'Class 9', 'Class 10', 'Class 11', 'Class 12']
+            && data.difficulty in ['Easy', 'Medium', 'Difficult']
+            && data.createdAt is timestamp;
+        }
+
+        allow get: if isOwner(studentId) && isValidId(studentId) && isValidId(problemId);
+        allow list: if isOwner(studentId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isOwner(studentId)
+          && isValidId(studentId)
+          && isValidId(problemId)
+          && isValidProblemBookmark(incoming())
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/students/$(studentId));
+
+        allow update: if false;
+        allow delete: if isOwner(studentId) && isValidId(studentId) && isValidId(problemId);
+      }
+
+      match /topicProgress/{topicId} {
+        function isValidTopicProgress(data) {
+          let hasAllowedKeys = data.keys().hasAll([
+            'ownerId',
+            'topicId',
+            'subjectId',
+            'chapterId',
+            'classLevel',
+            'completed',
+            'completedAt',
+            'lastStudiedAt',
+            'updatedAt'
+          ]) && data.keys().hasOnly([
+            'ownerId',
+            'topicId',
+            'subjectId',
+            'chapterId',
+            'classLevel',
+            'completed',
+            'completedAt',
+            'lastStudiedAt',
+            'updatedAt'
+          ]);
+
+          return hasAllowedKeys
+            && isValidId(data.ownerId)
+            && data.ownerId == request.auth.uid
+            && isValidId(data.topicId)
+            && data.topicId == topicId
+            && data.subjectId is string
+            && data.subjectId.size() >= 1
+            && data.subjectId.size() <= 64
+            && data.chapterId is string
+            && data.chapterId.size() >= 1
+            && data.chapterId.size() <= 96
+            && data.classLevel in ['Class 6', 'Class 7', 'Class 8', 'Class 9', 'Class 10', 'Class 11', 'Class 12']
+            && data.completed is bool
+            && data.completedAt is string
+            && data.completedAt.size() <= 40
+            && data.lastStudiedAt is string
+            && data.lastStudiedAt.size() >= 1
+            && data.lastStudiedAt.size() <= 40
+            && data.updatedAt is timestamp;
+        }
+
+        allow get: if isOwner(studentId) && isValidId(studentId) && isValidId(topicId);
+        allow list: if isOwner(studentId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isOwner(studentId)
+          && isValidId(studentId)
+          && isValidId(topicId)
+          && isValidTopicProgress(incoming())
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/students/$(studentId));
+
+        allow update: if isOwner(studentId)
+          && isValidId(studentId)
+          && isValidId(topicId)
+          && isValidTopicProgress(incoming())
+          && incoming().ownerId == existing().ownerId
+          && incoming().topicId == existing().topicId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'completed',
+            'completedAt',
+            'lastStudiedAt',
+            'updatedAt'
+          ]);
+
+        allow delete: if isOwner(studentId) && isValidId(studentId) && isValidId(topicId);
+      }
+    }
+  }
+}
