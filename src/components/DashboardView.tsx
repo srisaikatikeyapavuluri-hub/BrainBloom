@@ -14,6 +14,7 @@ import {
   Plus,
   X,
 } from 'lucide-react';
+import { FIREBASE_FIRESTORE_UPGRADE_URL } from '../lib/firebase';
 import {
   fetchSubjectProgressMap,
   saveSubjectProgress,
@@ -32,6 +33,7 @@ import {
 } from '../utils/academicCatalog';
 import {
   FIELD_LIMITS,
+  mapFirestoreErrorMessage,
   sanitizeStudyGoal,
   validateAcademicFields,
   type FieldErrors,
@@ -259,8 +261,9 @@ export function DashboardView({
       });
       onProfileUpdated(updated);
       setEditOpen(false);
-    } catch {
-      setEditErrorBanner('Unable to update your academic profile right now. Please try again.');
+    } catch (error) {
+      const mapped = mapFirestoreErrorMessage(error, FIREBASE_FIRESTORE_UPGRADE_URL);
+      setEditErrorBanner(mapped.message);
     } finally {
       setSavingProfile(false);
     }

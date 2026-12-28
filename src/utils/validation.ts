@@ -219,6 +219,92 @@ export function mapAuthErrorMessage(error: unknown): { message: string; isProvid
   }
 }
 
+export function mapFirestoreErrorMessage(
+  error: unknown,
+  upgradeUrl?: string
+): { message: string; isPermissionError?: boolean; isQuotaError?: boolean; actionUrl?: string; actionLabel?: string } {
+  let rawMessage = '';
+  let code = '';
+
+  if (error instanceof Error) {
+    rawMessage = error.message;
+    try {
+      const parsed = JSON.parse(error.message) as { error?: unknown };
+      if (parsed && typeof parsed.error === 'string') {
+        rawMessage = parsed.error;
+      }
+    } catch {
+      // Not a JSON-encoded FirestoreErrorInfo payload
+    }
+  } else if (typeof error === 'object' && error !== null) {
+    if ('code' in error) code = String((error as { code: unknown }).code);
+    if ('message' in error) rawMessage = String((error as { message: unknown }).message);
+  } else {
+    rawMessage = String(error ?? '');
+  }
+
+  const normalized = `${code} ${rawMessage}`.toLowerCase();
+
+  if (
+    normalized.includes('free daily') ||
+    normalized.includes('quota exceeded') ||
+    normalized.includes('resource-exhausted')
+  ) {
+    return {
+      isQuotaError: true,
+      message:
+        'Daily free database quota has been reached. Quota resets daily at midnight Pacific time.',
+      actionUrl: upgradeUrl,
+      actionLabel: upgradeUrl ? 'View Firestore Quota & Upgrade Options' : undefined,
+    };
+  }
+
+  if (
+    normalized.includes('permission-denied') ||
+    normalized.includes('missing or insufficient permissions')
+  ) {
+    return {
+      isPermissionError: true,
+      message:
+        'Your account did not have permission to save to the database. Please sign out and sign in again, or verify that the Firestore security rules are deployed for this project.',
+    };
+  }
+
+  if (normalized.includes('unauthenticated')) {
+    return {
+      message: 'Your sign-in session has expired. Please sign out and sign in again to save your profile.',
+    };
+  }
+
+  if (
+    normalized.includes('client is offline') ||
+    normalized.includes('unavailable') ||
+    normalized.includes('network') ||
+    normalized.includes('failed to fetch')
+  ) {
+    return {
+      message: 'Could not reach the database right now. Please check your internet connection and try again.',
+    };
+  }
+
+  if (normalized.includes('not-found') || normalized.includes('does not exist')) {
+    return {
+      message:
+        'The configured Firestore database could not be found. Please verify your Firebase project and database settings.',
+    };
+  }
+
+  if (normalized.includes('invalid-argument')) {
+    return {
+      message: 'Some profile details could not be accepted. Please review your entries and try again.',
+    };
+  }
+
+  return {
+    message: 'Could not save your profile right now. Please try again.',
+  };
+}
+
 export function getPasswordStrength(password: string): {
   score: 0 | 1 | 2 | 3 | 4;
   label: string;

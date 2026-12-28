@@ -44,9 +44,43 @@ export async function createStudentProfile(params: {
   values: ProfileCompletionValues;
 }): Promise<StudentProfile> {
   const path = `students/${params.uid}`;
+  const docRef = doc(db, 'students', params.uid);
   const payload = buildStudentProfilePayload(params);
+  let operation = OperationType.GET;
   try {
-    await setDoc(doc(db, 'students', params.uid), {
+    const existingSnap = await getDoc(docRef);
+    if (existingSnap.exists()) {
+      operation = OperationType.UPDATE;
+      const existingData = existingSnap.data() as Partial<StudentProfile>;
+      const updateData: Record<string, unknown> = {
+        fullName: payload.fullName,
+        institutionName: payload.institutionName,
+        institutionType: payload.institutionType,
+        board: payload.board,
+        updatedAt: serverTimestamp(),
+      };
+
+      if (payload.institutionType === 'school') {
+        updateData.schoolClass = payload.schoolClass;
+        updateData.intermediateYear = deleteField();
+        updateData.intermediateGroup = deleteField();
+      } else {
+        updateData.intermediateYear = payload.intermediateYear;
+        updateData.intermediateGroup = payload.intermediateGroup;
+        updateData.schoolClass = deleteField();
+      }
+
+      await updateDoc(docRef, updateData);
+      return {
+        ...payload,
+        email: existingData.email || payload.email,
+        createdAt: existingData.createdAt ?? new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+    }
+
+    operation = OperationType.CREATE;
+    await setDoc(docRef, {
       ...payload,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
@@ -57,7 +91,7 @@ export async function createStudentProfile(params: {
       updatedAt: new Date().toISOString(),
     };
   } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, path);
+    handleFirestoreError(error, operation, path);
   }
 }
 
@@ -84,16 +118,12 @@ export async function updateStudentProfile(params: {
 
   if (payload.institutionType === 'school') {
     updateData.schoolClass = payload.schoolClass;
-    if (params.previousInstitutionType === 'intermediate') {
-      updateData.intermediateYear = deleteField();
-      updateData.intermediateGroup = deleteField();
-    }
+    updateData.intermediateYear = deleteField();
+    updateData.intermediateGroup = deleteField();
   } else {
     updateData.intermediateYear = payload.intermediateYear;
     updateData.intermediateGroup = payload.intermediateGroup;
-    if (params.previousInstitutionType === 'school') {
-      updateData.schoolClass = deleteField();
-    }
+    updateData.schoolClass = deleteField();
   }
 
   try {

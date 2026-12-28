@@ -5,6 +5,7 @@ import {
   computeSubjectStatus,
   getPasswordStrength,
   mapAuthErrorMessage,
+  mapFirestoreErrorMessage,
   validateRegistrationForm,
   validateSignInForm,
 } from './validation';
@@ -122,4 +123,20 @@ test('computeSubjectStatus, password strength, and error mapper behave determini
   const disabled = mapAuthErrorMessage({ code: 'auth/operation-not-allowed' });
   assert.equal(disabled.isProviderDisabled, true);
   assert.ok(disabled.message.includes('Firebase Console'));
+
+  const permissionErr = mapFirestoreErrorMessage(
+    new Error(JSON.stringify({ error: 'Missing or insufficient permissions.', operationType: 'create', path: 'students/u1' }))
+  );
+  assert.equal(permissionErr.isPermissionError, true);
+  assert.ok(permissionErr.message.includes('permission'));
+
+  const quotaErr = mapFirestoreErrorMessage(
+    new Error(JSON.stringify({ error: "Quota exceeded for quota metric 'Free daily write units per project (free tier database)'" })),
+    'https://console.firebase.google.com/project/demo/firestore/databases/db1/data?openUpgradeDialog=true'
+  );
+  assert.equal(quotaErr.isQuotaError, true);
+  assert.ok(quotaErr.actionUrl?.includes('openUpgradeDialog=true'));
+
+  const offlineErr = mapFirestoreErrorMessage(new Error('Failed to get document because the client is offline.'));
+  assert.ok(offlineErr.message.includes('internet connection'));
 });

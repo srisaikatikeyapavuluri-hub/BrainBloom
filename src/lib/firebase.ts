@@ -13,6 +13,9 @@ googleProvider.setCustomParameters({ prompt: 'select_account' });
 export const FIREBASE_CONSOLE_AUTH_URL =
   `https://console.firebase.google.com/project/${firebaseConfig.projectId}/authentication/providers`;
 
+export const FIREBASE_FIRESTORE_UPGRADE_URL =
+  `https://console.firebase.google.com/project/${firebaseConfig.projectId}/firestore/databases/${firebaseConfig.firestoreDatabaseId}/data?openUpgradeDialog=true`;
+
 export enum OperationType {
   CREATE = 'create',
   UPDATE = 'update',

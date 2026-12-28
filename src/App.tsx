@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
-import { Loader2 } from 'lucide-react';
+import { AlertCircle, Loader2 } from 'lucide-react';
 import { BrainBloomLogo } from './components/BrainBloomLogo';
 import { CompleteProfileView } from './components/CompleteProfileView';
 import { CurriculumView } from './components/CurriculumView';
@@ -14,9 +14,10 @@ import { ResourceHubView } from './components/ResourceHubView';
 import { SignInView } from './components/SignInView';
 import { SolvedProblemsView } from './components/SolvedProblemsView';
 import { TopBar } from './components/TopBar';
-import { auth } from './lib/firebase';
+import { auth, FIREBASE_FIRESTORE_UPGRADE_URL } from './lib/firebase';
 import { fetchStudentProfile } from './services/studentService';
 import type { AppRoute, InstitutionType, StudentProfile } from './types/student';
+import { mapFirestoreErrorMessage } from './utils/validation';
 
 function getInitialRoute(): AppRoute {
   const params = new URLSearchParams(window.location.search);
@@ -42,16 +43,56 @@ function StudentPortalApp() {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<StudentProfile | null>(null);
   const [profileLoading, setProfileLoading] = useState(false);
+  const [profileLoadError, setProfileLoadError] = useState<{
+    message: string;
+    actionUrl?: string;
+    actionLabel?: string;
+  } | null>(null);
   const [route, setRoute] = useState<AppRoute>(getInitialRoute);
   const [curriculumTrack, setCurriculumTrack] = useState<InstitutionType>('school');
   const [resourcesSubjectId, setResourcesSubjectId] = useState<string | null>(null);
   const [preset, setPreset] = useState<RegistrationPreset | null>(null);
+
+  const loadUserProfile = async (nextUser: User) => {
+    setProfileLoading(true);
+    setProfileLoadError(null);
+    try {
+      const fetched = await fetchStudentProfile(nextUser.uid);
+      setProfile(fetched);
+      if (fetched) {
+        setRoute((prev) =>
+          prev === 'curriculum' ||
+          prev === 'resources' ||
+          prev === 'tests' ||
+          prev === 'solved' ||
+          prev === 'progress' ||
+          prev === 'pyq'
+            ? prev
+            : 'dashboard'
+        );
+      } else {
+        setRoute('complete-profile');
+      }
+    } catch (error) {
+      setProfile(null);
+      const mapped = mapFirestoreErrorMessage(error, FIREBASE_FIRESTORE_UPGRADE_URL);
+      setProfileLoadError({
+        message: mapped.message,
+        actionUrl: mapped.actionUrl,
+        actionLabel: mapped.actionLabel,
+      });
+    } finally {
+      setProfileLoading(false);
+      setAuthReady(true);
+    }
+  };
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (nextUser) => {
       setUser(nextUser);
       if (!nextUser) {
         setProfile(null);
+        setProfileLoadError(null);
         setProfileLoading(false);
         setAuthReady(true);
         setRoute((prev) =>
@@ -60,31 +101,7 @@ function StudentPortalApp() {
         return;
       }
 
-      setProfileLoading(true);
-      try {
-        const fetched = await fetchStudentProfile(nextUser.uid);
-        setProfile(fetched);
-        if (fetched) {
-          setRoute((prev) =>
-            prev === 'curriculum' ||
-            prev === 'resources' ||
-            prev === 'tests' ||
-            prev === 'solved' ||
-            prev === 'progress' ||
-            prev === 'pyq'
-              ? prev
-              : 'dashboard'
-          );
-        } else {
-          setRoute('complete-profile');
-        }
-      } catch {
-        setProfile(null);
-        setRoute('complete-profile');
-      } finally {
-        setProfileLoading(false);
-        setAuthReady(true);
-      }
+      await loadUserProfile(nextUser);
     });
 
     return unsubscribe;
@@ -118,6 +135,7 @@ function StudentPortalApp() {
   const handleSignOut = async () => {
     await signOut(auth);
     setProfile(null);
+    setProfileLoadError(null);
     setUser(null);
     setRoute('signin');
   };
@@ -130,6 +148,7 @@ function StudentPortalApp() {
 
   const handleRegistered = (savedProfile: StudentProfile) => {
     setProfile(savedProfile);
+    setProfileLoadError(null);
     setPreset(null);
     setRoute('dashboard');
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -157,6 +176,46 @@ function StudentPortalApp() {
           <div className="flex min-h-[60vh] flex-col items-center justify-center gap-3 px-6">
             <Loader2 className="h-7 w-7 animate-spin text-[#7955C7]" aria-hidden="true" />
             <p className="text-sm font-medium text-[#1E293B]/75">Loading student portal...</p>
+          </div>
+        ) : profileLoadError && user ? (
+          <div className="mx-auto flex min-h-[60vh] max-w-lg items-center justify-center px-4 py-12">
+            <div className="w-full rounded-2xl border border-[#DCE1F7] bg-white p-6 shadow-card sm:p-8">
+              <div className="flex items-start gap-3">
+                <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-red-600" aria-hidden="true" />
+                <div>
+                  <h1 className="text-lg font-bold text-[#183B73]">Could not load your profile</h1>
+                  <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
+                    {profileLoadError.message}
+                  </p>
+                  {profileLoadError.actionUrl && profileLoadError.actionLabel && (
+                    <a
+                      href={profileLoadError.actionUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="mt-2 inline-block text-xs font-semibold text-blue-700 underline underline-offset-2 hover:text-blue-800"
+                    >
+                      {profileLoadError.actionLabel}
+                    </a>
+                  )}
+                </div>
+              </div>
+              <div className="mt-6 flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => void loadUserProfile(user)}
+                  className="min-h-[42px] rounded-lg bg-[#3159C9] px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#183B73]"
+                >
+                  Try Again
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleSignOut()}
+                  className="min-h-[42px] rounded-lg border border-slate-300 bg-white px-5 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50"
+                >
+                  Sign Out
+                </button>
+              </div>
+            </div>
           </div>
         ) : route === 'pyq' ? (
           <PyqView

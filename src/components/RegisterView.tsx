@@ -6,7 +6,7 @@ import {
   updateProfile,
 } from 'firebase/auth';
 import { AlertCircle, Eye, EyeOff, Loader2, Lock, Mail } from 'lucide-react';
-import { auth, FIREBASE_CONSOLE_AUTH_URL, googleProvider } from '../lib/firebase';
+import { auth, FIREBASE_CONSOLE_AUTH_URL, FIREBASE_FIRESTORE_UPGRADE_URL, googleProvider } from '../lib/firebase';
 import { createStudentProfile } from '../services/studentService';
 import type {
   EducationBoard,
@@ -22,6 +22,7 @@ import {
   FIELD_LIMITS,
   getPasswordStrength,
   mapAuthErrorMessage,
+  mapFirestoreErrorMessage,
   validateRegistrationForm,
   type FieldErrors,
 } from '../utils/validation';
@@ -116,19 +117,26 @@ export function RegisterView({
         displayName: values.fullName.trim(),
       });
 
-      const savedProfile = await createStudentProfile({
-        uid: credential.user.uid,
-        email: credential.user.email || values.email.trim().toLowerCase(),
-        values: {
-          fullName: values.fullName,
-          institutionName: values.institutionName,
-          institutionType: values.institutionType,
-          board: values.board,
-          schoolClass: values.schoolClass,
-          intermediateYear: values.intermediateYear,
-          intermediateGroup: values.intermediateGroup,
-        },
-      });
+      let savedProfile: StudentProfile;
+      try {
+        savedProfile = await createStudentProfile({
+          uid: credential.user.uid,
+          email: credential.user.email || values.email.trim().toLowerCase(),
+          values: {
+            fullName: values.fullName,
+            institutionName: values.institutionName,
+            institutionType: values.institutionType,
+            board: values.board,
+            schoolClass: values.schoolClass,
+            intermediateYear: values.intermediateYear,
+            intermediateGroup: values.intermediateGroup,
+          },
+        });
+      } catch (profileError) {
+        const mapped = mapFirestoreErrorMessage(profileError, FIREBASE_FIRESTORE_UPGRADE_URL);
+        setAuthBanner({ message: mapped.message });
+        return;
+      }
 
       // Best-effort verification email so student email ownership can be verified
       void sendEmailVerification(credential.user).catch(() => {});
